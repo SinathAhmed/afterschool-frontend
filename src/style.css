@@ -583,3 +583,108 @@ select:focus-visible {
     padding: 20px;
   }
 }
+
+/* =========================
+   Checkout Form
+========================= */
+
+.checkout-form {
+  border-top: 1px solid #000000;
+  margin-top: 25px;
+  padding-top: 25px;
+}
+
+.checkout-form h3 {
+  font-size: 19px;
+  margin-bottom: 20px;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 18px;
+}
+
+.form-group label {
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.form-group input {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #000000;
+  border-radius: 5px;
+  background: #ffffff;
+  color: #000000;
+  font-size: 14px;
+}
+
+.form-group input::placeholder {
+  color: #000000;
+  opacity: 0.55;
+}
+
+.validation-message {
+  font-size: 12px;
+  font-weight: 600;
+  border-left: 3px solid #000000;
+  padding-left: 8px;
+}
+
+.checkout-button {
+  width: 100%;
+  padding: 14px;
+  background: #000000;
+  color: #ffffff;
+  border: 1px solid #000000;
+  border-radius: 5px;
+  font-weight: 700;
+  margin-top: 5px;
+}
+
+.checkout-button i {
+  margin-right: 7px;
+}
+
+.checkout-button:hover:not(:disabled) {
+  background: #ffffff;
+  color: #000000;
+}
+
+.checkout-button:disabled {
+  background: #ffffff;
+  color: #000000;
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+.order-confirmation {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 20px;
+  border: 2px solid #000000;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #000000;
+  margin-top: 25px;
+}
+
+.order-confirmation > i {
+  font-size: 25px;
+}
+
+.order-confirmation p {
+  flex: 1;
+  font-weight: 600;
+}
+
+.close-message {
+  border: none;
+  background: transparent;
+  color: #000000;
+  padding: 5px;
+  font-size: 20px;
+}

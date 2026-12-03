@@ -35,10 +35,13 @@ const cartCount = computed(() => {
   }, 0)
 })
 
+
 function addToCart(lesson) {
   if (lesson.space <= 0) {
     return
   }
+
+  orderMessage.value = ''
 
   const existingItem = cart.value.find(
     item => item.lessonId === lesson.id
@@ -59,6 +62,7 @@ function addToCart(lesson) {
 
   lesson.space--
 }
+
 
 // Controls which page is displayed
 const showCart = ref(false)
@@ -102,6 +106,60 @@ function removeFromCart(item) {
   }
 }
 
+
+// Checkout form state
+const customerName = ref('')
+const customerPhone = ref('')
+const orderMessage = ref('')
+
+// Validate name: letters only
+const validName = computed(() => {
+  return /^[A-Za-z]+$/.test(customerName.value)
+})
+
+// Validate phone: numbers only
+const validPhone = computed(() => {
+  return /^[0-9]+$/.test(customerPhone.value)
+})
+
+// Enable checkout only when the form is valid
+const canCheckout = computed(() => {
+  return (
+    validName.value &&
+    validPhone.value &&
+    cartCount.value > 0
+  )
+})
+
+// Submit the order
+function checkout() {
+  if (!canCheckout.value) {
+    return
+  }
+
+  const order = {
+    name: customerName.value,
+    phone: customerPhone.value,
+    lessons: cart.value.map(item => ({
+      lessonId: item.lessonId,
+      quantity: item.quantity
+    })),
+    total: cartTotal.value
+  }
+
+  console.log('Local order preview:', order)
+
+  orderMessage.value =
+    `Thank you, ${customerName.value}! Your order has been submitted in this local preview.`
+
+  cart.value = []
+  customerName.value = ''
+  customerPhone.value = ''
+  showCart.value = false
+
+  window.scrollTo(0, 0)
+}
+
 </script>
 
 
@@ -141,6 +199,27 @@ function removeFromCart(item) {
     </header>
 
     <main class="container">
+
+
+<div
+  v-if="orderMessage"
+  class="order-confirmation"
+  role="status"
+>
+  <i class="fa-solid fa-circle-check"></i>
+
+  <p>{{ orderMessage }}</p>
+
+  <button
+    type="button"
+    class="close-message"
+    v-on:click="orderMessage = ''"
+    aria-label="Dismiss confirmation"
+  >
+    <i class="fa-solid fa-xmark"></i>
+  </button>
+</div>
+
 
       <!-- Hero Section -->
       <section v-if="!showCart" class="hero">
@@ -330,7 +409,73 @@ function removeFromCart(item) {
         <strong>£{{ cartTotal }}</strong>
       </div>
 
-      <!-- Checkout form will be added here -->
+
+<form
+  class="checkout-form"
+  v-on:submit.prevent="checkout"
+>
+
+  <h3>Checkout Details</h3>
+
+  <div class="form-group">
+
+    <label for="customer-name">Name</label>
+
+    <input
+      id="customer-name"
+      type="text"
+      v-model="customerName"
+      placeholder="Enter your name"
+      autocomplete="given-name"
+      required
+    />
+
+    <p
+      v-if="customerName && !validName"
+      class="validation-message"
+      role="alert"
+    >
+      <i class="fa-solid fa-circle-exclamation"></i>
+      Name must contain letters only.
+    </p>
+
+  </div>
+
+  <div class="form-group">
+
+    <label for="customer-phone">Phone Number</label>
+
+    <input
+      id="customer-phone"
+      type="tel"
+      inputmode="numeric"
+      v-model="customerPhone"
+      placeholder="Enter your phone number"
+      autocomplete="tel"
+      required
+    />
+
+    <p
+      v-if="customerPhone && !validPhone"
+      class="validation-message"
+      role="alert"
+    >
+      <i class="fa-solid fa-circle-exclamation"></i>
+      Phone number must contain numbers only.
+    </p>
+
+  </div>
+
+  <button
+    type="submit"
+    class="checkout-button"
+    :disabled="!canCheckout"
+  >
+    <i class="fa-solid fa-lock"></i>
+    Checkout
+  </button>
+
+</form>
 
     </aside>
 
