@@ -1,3 +1,10 @@
+<script setup>
+import { ref } from 'vue'
+import lessonData from './data/lessons.js'
+
+const lessons = ref(lessonData)
+</script>
+
 <template>
   <div class="app">
 
@@ -48,7 +55,59 @@
           </div>
         </div>
 
-        <p>Lesson cards will appear here.</p>
+        
+<div class="results-info">
+  {{ lessons.length }} lessons available
+</div>
+
+<div class="lesson-grid">
+
+  <article
+    v-for="lesson in lessons"
+    :key="lesson.id"
+    class="lesson-card"
+  >
+
+    <div class="lesson-icon">
+      <i
+        :class="['fa-solid', lesson.icon]"
+        aria-hidden="true"
+      ></i>
+    </div>
+
+    <div class="lesson-content">
+
+      <h3>{{ lesson.topic }}</h3>
+
+      <p class="lesson-location">
+        <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+        {{ lesson.location }}
+      </p>
+
+      <div class="lesson-details">
+        <span class="lesson-price">
+          £{{ lesson.price }}
+        </span>
+
+        <span class="lesson-space">
+          {{ lesson.space }} spaces left
+        </span>
+      </div>
+
+      <button
+        class="add-to-cart"
+        :disabled="lesson.space === 0"
+      >
+        <i class="fa-solid fa-plus" aria-hidden="true"></i>
+        Add to Cart
+      </button>
+
+    </div>
+
+  </article>
+
+</div>
+
 
       </section>
 
