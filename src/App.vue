@@ -60,6 +60,48 @@ function addToCart(lesson) {
   lesson.space--
 }
 
+// Controls which page is displayed
+const showCart = ref(false)
+
+// Calculate total order price
+const cartTotal = computed(() => {
+  return cart.value.reduce((total, item) => {
+    return total + item.price * item.quantity
+  }, 0)
+})
+
+// Switch between the lessons and cart pages
+function toggleCart() {
+  if (cartCount.value > 0) {
+    showCart.value = !showCart.value
+    window.scrollTo(0, 0)
+  }
+}
+
+// Remove one booked space from the cart
+function removeFromCart(item) {
+  const lesson = lessons.value.find(
+    lesson => lesson.id === item.lessonId
+  )
+
+  if (lesson) {
+    lesson.space++
+  }
+
+  item.quantity--
+
+  if (item.quantity === 0) {
+    cart.value = cart.value.filter(
+      cartItem => cartItem.lessonId !== item.lessonId
+    )
+  }
+
+  if (cart.value.length === 0) {
+    showCart.value = false
+    window.scrollTo(0, 0)
+  }
+}
+
 </script>
 
 
@@ -70,19 +112,29 @@ function addToCart(lesson) {
     <header class="header">
       <div class="container navbar">
 
-        <a href="#" class="logo">
+        <a href="#" class="logo" v-on:click="showCart = false">
           <i class="fa-solid fa-graduation-cap" aria-hidden="true"></i>
           AfterSchool<span>.</span>
         </a>
 
         
-      <button
-        class="cart-button"
-        :disabled="cartCount === 0"
-      >
-        <i class="fa-solid fa-bag-shopping" aria-hidden="true"></i>
-        Cart ({{ cartCount }})
-      </button>
+
+    <button
+      class="cart-button"
+      v-on:click="toggleCart"
+      :disabled="cartCount === 0"
+    >
+      <i
+        :class="[
+          'fa-solid',
+          showCart ? 'fa-arrow-left' : 'fa-bag-shopping'
+        ]"
+        aria-hidden="true"
+      ></i>
+
+      {{ showCart ? 'Back to Lessons' : `Cart (${cartCount})` }}
+    </button>
+
 
 
       </div>
@@ -91,7 +143,7 @@ function addToCart(lesson) {
     <main class="container">
 
       <!-- Hero Section -->
-      <section class="hero">
+      <section v-if="!showCart" class="hero">
         <p class="eyebrow">LEARN. EXPLORE. GROW.</p>
 
         <h1>Learning beyond<br>the classroom.</h1>
@@ -108,7 +160,7 @@ function addToCart(lesson) {
       </section>
 
       <!-- Lessons Section -->
-      <section id="lessons" class="lessons-section">
+      <section v-if="!showCart" id="lessons" class="lessons-section">
 
         <div class="section-heading">
           <div>
@@ -203,12 +255,96 @@ function addToCart(lesson) {
 
       </section>
 
+      
+<!-- Shopping Cart Page -->
+<section v-if="showCart" class="cart-page">
+
+  <p class="eyebrow">YOUR SELECTED ACTIVITIES</p>
+  <h1>Shopping Cart.</h1>
+
+  <p class="cart-description">
+    Review your selected lessons before placing your order.
+  </p>
+
+  <div class="cart-layout">
+
+    <div class="cart-items">
+
+      <article
+        v-for="item in cart"
+        :key="item.lessonId"
+        class="cart-item"
+      >
+
+        <div class="cart-item-icon">
+          <i
+            :class="['fa-solid', item.icon]"
+            aria-hidden="true"
+          ></i>
+        </div>
+
+        <div class="cart-item-info">
+
+          <h3>{{ item.topic }}</h3>
+
+          <p>
+            <i class="fa-solid fa-location-dot"></i>
+            {{ item.location }}
+          </p>
+
+          <p>
+            {{ item.quantity }}
+            {{ item.quantity === 1 ? 'space' : 'spaces' }}
+            × £{{ item.price }}
+          </p>
+
+          <button
+            class="remove-button"
+            v-on:click="removeFromCart(item)"
+          >
+            <i class="fa-solid fa-minus"></i>
+            Remove one space
+          </button>
+
+        </div>
+
+        <strong class="cart-item-price">
+          £{{ item.price * item.quantity }}
+        </strong>
+
+      </article>
+
+    </div>
+
+    <aside class="order-summary">
+
+      <h2>Order Summary</h2>
+
+      <div class="summary-row">
+        <span>Total spaces</span>
+        <strong>{{ cartCount }}</strong>
+      </div>
+
+      <div class="summary-row summary-total">
+        <span>Total price</span>
+        <strong>£{{ cartTotal }}</strong>
+      </div>
+
+      <!-- Checkout form will be added here -->
+
+    </aside>
+
+  </div>
+
+</section>
+
+
     </main>
 
     <!-- Footer -->
     <footer class="footer">
       <div class="container footer-content">
-        <a href="#" class="logo">AfterSchool.</a>
+        <a href="#" class="logo" v-on:click="showCart = false">AfterSchool.</a>
         <p>© 2026 AfterSchool Hub. All rights reserved.</p>
       </div>
     </footer>
