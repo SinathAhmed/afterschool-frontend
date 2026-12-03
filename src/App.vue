@@ -1,4 +1,3 @@
-
 <script setup>
 import { ref, computed } from 'vue'
 import lessonData from './data/lessons.js'
@@ -8,7 +7,6 @@ const lessons = ref(lessonData.map(lesson => ({ ...lesson })))
 const sortBy = ref('topic')
 const sortOrder = ref('asc')
 
-// Sort lessons based on the selected attribute and order
 const sortedLessons = computed(() => {
   return [...lessons.value].sort((a, b) => {
     const first = a[sortBy.value]
@@ -27,6 +25,41 @@ const sortedLessons = computed(() => {
       : -comparison
   })
 })
+
+
+const cart = ref([])
+
+const cartCount = computed(() => {
+  return cart.value.reduce((total, item) => {
+    return total + item.quantity
+  }, 0)
+})
+
+function addToCart(lesson) {
+  if (lesson.space <= 0) {
+    return
+  }
+
+  const existingItem = cart.value.find(
+    item => item.lessonId === lesson.id
+  )
+
+  if (existingItem) {
+    existingItem.quantity++
+  } else {
+    cart.value.push({
+      lessonId: lesson.id,
+      topic: lesson.topic,
+      location: lesson.location,
+      price: lesson.price,
+      quantity: 1,
+      icon: lesson.icon
+    })
+  }
+
+  lesson.space--
+}
+
 </script>
 
 
@@ -42,10 +75,15 @@ const sortedLessons = computed(() => {
           AfterSchool<span>.</span>
         </a>
 
-        <button class="cart-button" disabled>
-          <i class="fa-solid fa-bag-shopping" aria-hidden="true"></i>
-          Cart (0)
-        </button>
+        
+      <button
+        class="cart-button"
+        :disabled="cartCount === 0"
+      >
+        <i class="fa-solid fa-bag-shopping" aria-hidden="true"></i>
+        Cart ({{ cartCount }})
+      </button>
+
 
       </div>
     </header>
@@ -148,8 +186,9 @@ const sortedLessons = computed(() => {
       </div>
 
       <button
-        class="add-to-cart"
-        :disabled="lesson.space === 0"
+          class="add-to-cart"
+          v-on:click="addToCart(lesson)"
+          :disabled="lesson.space <= 0"
       >
         <i class="fa-solid fa-plus" aria-hidden="true"></i>
         Add to Cart
