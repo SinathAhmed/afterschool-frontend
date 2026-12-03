@@ -376,3 +376,59 @@ select:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* =========================
+   Sorting Controls
+========================= */
+
+.filter-bar {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 20px;
+  border: 1px solid #000000;
+  border-radius: 8px;
+  margin-bottom: 25px;
+}
+
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1;
+  max-width: 260px;
+}
+
+.filter-group label {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.filter-group label i {
+  margin-right: 5px;
+}
+
+.filter-group select {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid #000000;
+  border-radius: 5px;
+  background: #ffffff;
+  color: #000000;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+@media (max-width: 480px) {
+  .filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 15px;
+  }
+
+  .filter-group {
+    max-width: none;
+  }
+}

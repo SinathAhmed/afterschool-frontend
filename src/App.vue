@@ -1,9 +1,34 @@
+
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import lessonData from './data/lessons.js'
 
-const lessons = ref(lessonData)
+const lessons = ref(lessonData.map(lesson => ({ ...lesson })))
+
+const sortBy = ref('topic')
+const sortOrder = ref('asc')
+
+// Sort lessons based on the selected attribute and order
+const sortedLessons = computed(() => {
+  return [...lessons.value].sort((a, b) => {
+    const first = a[sortBy.value]
+    const second = b[sortBy.value]
+
+    let comparison
+
+    if (typeof first === 'string') {
+      comparison = first.localeCompare(second)
+    } else {
+      comparison = first - second
+    }
+
+    return sortOrder.value === 'asc'
+      ? comparison
+      : -comparison
+  })
+})
 </script>
+
 
 <template>
   <div class="app">
@@ -55,6 +80,34 @@ const lessons = ref(lessonData)
           </div>
         </div>
 
+
+<div class="filter-bar">
+
+  <div class="filter-group">
+    <label for="sort-by">
+      <i class="fa-solid fa-arrow-down-wide-short"></i>
+      Sort by
+    </label>
+
+    <select id="sort-by" v-model="sortBy">
+      <option value="topic">Subject</option>
+      <option value="location">Location</option>
+      <option value="price">Price</option>
+      <option value="space">Availability</option>
+    </select>
+  </div>
+
+  <div class="filter-group">
+    <label for="sort-order">Order</label>
+
+    <select id="sort-order" v-model="sortOrder">
+      <option value="asc">Ascending</option>
+      <option value="desc">Descending</option>
+    </select>
+  </div>
+
+</div>
+
         
 <div class="results-info">
   {{ lessons.length }} lessons available
@@ -63,7 +116,7 @@ const lessons = ref(lessonData)
 <div class="lesson-grid">
 
   <article
-    v-for="lesson in lessons"
+    v-for="lesson in sortedLessons"
     :key="lesson.id"
     class="lesson-card"
   >
