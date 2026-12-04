@@ -1,11 +1,90 @@
 <script setup>
-import { ref, computed } from 'vue'
-import lessonData from './data/lessons.js'
+import { ref, computed, onMounted } from 'vue'
 
-const lessons = ref(lessonData.map(lesson => ({ ...lesson })))
+const API_URL = import.meta.env.VITE_API_URL
 
+const lessons = ref([])
+const cart = ref([])
 const sortBy = ref('topic')
 const sortOrder = ref('asc')
+const showCart = ref(false)
+
+const customerName = ref('')
+const customerPhone = ref('')
+const orderMessage = ref('')
+const loadError = ref('')
+const checkoutError = ref('')
+
+const loading = ref(true)
+const submitting = ref(false)
+const pendingUpdates = ref(null)
+const orderUncertain = ref(false)
+
+const checkoutLocked = computed(() => {
+  return submitting.value ||
+    pendingUpdates.value !== null ||
+    orderUncertain.value
+})
+
+async function readResponse(response) {
+  const data = await response.json().catch(() => ({}))
+
+  if (!response.ok) {
+    const error = new Error(
+      data.message || data.error || 'Request failed.'
+    )
+
+    error.status = response.status
+    throw error
+  }
+
+  return data
+}
+
+async function getLessons() {
+  const response = await fetch(`${API_URL}/lessons`)
+  return readResponse(response)
+}
+
+async function loadLessons() {
+  loading.value = true
+  loadError.value = ''
+
+  try {
+    lessons.value = await getLessons()
+  } catch (error) {
+    loadError.value = 'Unable to load lessons. Please try again.'
+    console.error(error)
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(loadLessons)
+
+async function saveOrder(order) {
+  const response = await fetch(`${API_URL}/orders`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(order)
+  })
+
+  return readResponse(response)
+}
+
+async function updateLessonSpace(id, space) {
+  const response = await fetch(`${API_URL}/lessons/${id}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ space })
+  })
+
+  return readResponse(response)
+}
 
 const sortedLessons = computed(() => {
   return [...lessons.value].sort((a, b) => {
@@ -26,18 +105,20 @@ const sortedLessons = computed(() => {
   })
 })
 
-
-const cart = ref([])
-
 const cartCount = computed(() => {
   return cart.value.reduce((total, item) => {
     return total + item.quantity
   }, 0)
 })
 
+const cartTotal = computed(() => {
+  return cart.value.reduce((total, item) => {
+    return total + item.price * item.quantity
+  }, 0)
+})
 
 function addToCart(lesson) {
-  if (lesson.space <= 0) {
+  if (lesson.space <= 0 || checkoutLocked.value || loading.value) {
     return
   }
 
@@ -63,27 +144,18 @@ function addToCart(lesson) {
   lesson.space--
 }
 
-
-// Controls which page is displayed
-const showCart = ref(false)
-
-// Calculate total order price
-const cartTotal = computed(() => {
-  return cart.value.reduce((total, item) => {
-    return total + item.price * item.quantity
-  }, 0)
-})
-
-// Switch between the lessons and cart pages
 function toggleCart() {
-  if (cartCount.value > 0) {
+  if (cartCount.value > 0 && !checkoutLocked.value) {
     showCart.value = !showCart.value
     window.scrollTo(0, 0)
   }
 }
 
-// Remove one booked space from the cart
 function removeFromCart(item) {
+  if (checkoutLocked.value) {
+    return
+  }
+
   const lesson = lessons.value.find(
     lesson => lesson.id === item.lessonId
   )
@@ -106,61 +178,134 @@ function removeFromCart(item) {
   }
 }
 
-
-// Checkout form state
-const customerName = ref('')
-const customerPhone = ref('')
-const orderMessage = ref('')
-
-// Validate name: letters only
 const validName = computed(() => {
   return /^[A-Za-z]+$/.test(customerName.value)
 })
 
-// Validate phone: numbers only
 const validPhone = computed(() => {
   return /^[0-9]+$/.test(customerPhone.value)
 })
 
-// Enable checkout only when the form is valid
 const canCheckout = computed(() => {
-  return (
-    validName.value &&
+  return validName.value &&
     validPhone.value &&
-    cartCount.value > 0
-  )
+    cartCount.value > 0 &&
+    !submitting.value &&
+    !orderUncertain.value
 })
 
-// Submit the order
-function checkout() {
+async function checkout() {
   if (!canCheckout.value) {
     return
   }
 
-  const order = {
-    name: customerName.value,
-    phone: customerPhone.value,
-    lessons: cart.value.map(item => ({
-      lessonId: item.lessonId,
-      quantity: item.quantity
-    })),
-    total: cartTotal.value
+  submitting.value = true
+  checkoutError.value = ''
+
+  try {
+    if (pendingUpdates.value === null) {
+      const latestLessons = await getLessons()
+
+      const updates = cart.value.map(item => {
+        const lesson = latestLessons.find(
+          lesson => lesson.id === item.lessonId
+        )
+
+        if (!lesson || lesson.space < item.quantity) {
+          throw new Error(
+            `Not enough spaces for ${item.topic}.`
+          )
+        }
+
+        if (lesson.price !== item.price) {
+          throw new Error(
+            'Lesson price has changed. Please refresh and try again.'
+          )
+        }
+
+        return {
+          id: lesson.id,
+          space: lesson.space - item.quantity
+        }
+      })
+
+      const order = {
+        name: customerName.value,
+        phone: customerPhone.value,
+        lessons: cart.value.map(item => ({
+          lessonId: item.lessonId,
+          quantity: item.quantity
+        })),
+        total: cartTotal.value
+      }
+
+      orderUncertain.value = true
+
+      try {
+        await saveOrder(order)
+      } catch (error) {
+        if ([400, 404, 409, 422].includes(error.status)) {
+          orderUncertain.value = false
+        }
+
+        throw error
+      }
+
+      pendingUpdates.value = updates
+      orderUncertain.value = false
+
+      lessons.value = latestLessons.map(lesson => {
+        const update = updates.find(
+          item => item.id === lesson.id
+        )
+
+        return {
+          ...lesson,
+          space: update ? update.space : lesson.space
+        }
+      })
+    }
+
+    while (pendingUpdates.value.length > 0) {
+      const update = pendingUpdates.value[0]
+
+      await updateLessonSpace(update.id, update.space)
+
+      pendingUpdates.value.shift()
+    }
+
+    pendingUpdates.value = null
+
+    orderMessage.value =
+      `Thank you, ${customerName.value}! Your order has been submitted successfully.`
+
+    cart.value = []
+    customerName.value = ''
+    customerPhone.value = ''
+    showCart.value = false
+
+    window.scrollTo(0, 0)
+
+    await loadLessons()
+  } catch (error) {
+    if (orderUncertain.value) {
+      checkoutError.value =
+        'Order status could not be confirmed. Please verify before submitting again.'
+    } else if (pendingUpdates.value !== null) {
+      checkoutError.value =
+        'Order saved, but availability update failed. Please retry the update.'
+    } else {
+      checkoutError.value =
+        error.message || 'Checkout failed. Please try again.'
+    }
+
+    console.error(error)
+  } finally {
+    submitting.value = false
   }
-
-  console.log('Local order preview:', order)
-
-  orderMessage.value =
-    `Thank you, ${customerName.value}! Your order has been submitted in this local preview.`
-
-  cart.value = []
-  customerName.value = ''
-  customerPhone.value = ''
-  showCart.value = false
-
-  window.scrollTo(0, 0)
 }
-
 </script>
+
 
 
 <template>
@@ -170,7 +315,7 @@ function checkout() {
     <header class="header">
       <div class="container navbar">
 
-        <a href="#" class="logo" v-on:click="showCart = false">
+        <a href="#" class="logo" v-on:click.prevent="!checkoutLocked && (showCart = false)">
           <i class="fa-solid fa-graduation-cap" aria-hidden="true"></i>
           AfterSchool<span>.</span>
         </a>
@@ -180,7 +325,7 @@ function checkout() {
     <button
       class="cart-button"
       v-on:click="toggleCart"
-      :disabled="cartCount === 0"
+      :disabled="cartCount === 0 || checkoutLocked"
     >
       <i
         :class="[
@@ -278,9 +423,24 @@ function checkout() {
 </div>
 
         
-<div class="results-info">
-  {{ lessons.length }} lessons available
+<div class="results-info" role="status">
+  {{
+    loading
+      ? 'Loading lessons...'
+      : loadError
+        ? loadError
+        : `${lessons.length} lessons available`
+  }}
 </div>
+
+<button
+  v-if="loadError && !loading && cartCount === 0"
+  type="button"
+  class="hero-button"
+  v-on:click="loadLessons"
+>
+  Try Again
+</button>
 
 <div class="lesson-grid">
 
@@ -319,7 +479,7 @@ function checkout() {
       <button
           class="add-to-cart"
           v-on:click="addToCart(lesson)"
-          :disabled="lesson.space <= 0"
+          :disabled="lesson.space <= 0 || checkoutLocked || loading"
       >
         <i class="fa-solid fa-plus" aria-hidden="true"></i>
         Add to Cart
@@ -380,6 +540,7 @@ function checkout() {
           <button
             class="remove-button"
             v-on:click="removeFromCart(item)"
+            :disabled="checkoutLocked"
           >
             <i class="fa-solid fa-minus"></i>
             Remove one space
@@ -425,6 +586,7 @@ function checkout() {
       id="customer-name"
       type="text"
       v-model="customerName"
+      :disabled="checkoutLocked"
       placeholder="Enter your name"
       autocomplete="given-name"
       required
@@ -450,6 +612,7 @@ function checkout() {
       type="tel"
       inputmode="numeric"
       v-model="customerPhone"
+      :disabled="checkoutLocked"
       placeholder="Enter your phone number"
       autocomplete="tel"
       required
@@ -466,14 +629,29 @@ function checkout() {
 
   </div>
 
-  <button
-    type="submit"
-    class="checkout-button"
-    :disabled="!canCheckout"
-  >
-    <i class="fa-solid fa-lock"></i>
-    Checkout
-  </button>
+<p
+  v-if="checkoutError"
+  class="validation-message"
+  role="alert"
+>
+  <i class="fa-solid fa-circle-exclamation"></i>
+  {{ checkoutError }}
+</p>
+
+<button
+  type="submit"
+  class="checkout-button"
+  :disabled="!canCheckout"
+>
+  <i class="fa-solid fa-lock"></i>
+  {{
+    submitting
+      ? 'Processing...'
+      : pendingUpdates !== null
+        ? 'Retry Update'
+        : 'Checkout'
+  }}
+</button>
 
 </form>
 
@@ -489,7 +667,7 @@ function checkout() {
     <!-- Footer -->
     <footer class="footer">
       <div class="container footer-content">
-        <a href="#" class="logo" v-on:click="showCart = false">AfterSchool.</a>
+        <a href="#" class="logo" v-on:click.prevent="!checkoutLocked && (showCart = false)">AfterSchool.</a>
         <p>© 2026 AfterSchool Hub. All rights reserved.</p>
       </div>
     </footer>
