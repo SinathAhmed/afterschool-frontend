@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 
 const API_URL = import.meta.env.VITE_API_URL
 
@@ -8,6 +8,17 @@ const cart = ref([])
 const sortBy = ref('topic')
 const sortOrder = ref('asc')
 const showCart = ref(false)
+
+const searchText = ref('')
+const teachers = ref([])
+const selectedTeacher = ref('')
+const matchingLessonIds = ref(null)
+const filterLoading = ref(false)
+const filterError = ref('')
+const teacherError = ref('')
+const teachersLoading = ref(true)
+
+let filterRequest = 0
 
 const customerName = ref('')
 const customerPhone = ref('')
@@ -60,7 +71,86 @@ async function loadLessons() {
   }
 }
 
-onMounted(loadLessons)
+const filterQuery = computed(() => {
+  const params = new URLSearchParams()
+
+  if (searchText.value.trim()) {
+    params.set('search', searchText.value.trim())
+
+    params.set('cart', JSON.stringify(
+      cart.value.map(item => ({
+        lessonId: item.lessonId,
+        quantity: item.quantity
+      }))
+    ))
+  }
+
+  if (selectedTeacher.value !== '') {
+    params.set('teacherId', selectedTeacher.value)
+  }
+
+  return params.toString()
+})
+
+async function applyFilters() {
+  const request = ++filterRequest
+  filterError.value = ''
+
+  if (loading.value || loadError.value || !filterQuery.value) {
+    matchingLessonIds.value = null
+    filterLoading.value = false
+    return
+  }
+
+  filterLoading.value = true
+
+  try {
+    const response = await fetch(
+      `${API_URL}/lessons?${filterQuery.value}`
+    )
+
+    const results = await readResponse(response)
+
+    if (request === filterRequest) {
+      matchingLessonIds.value = results.map(lesson => lesson.id)
+    }
+  } catch (error) {
+    if (request === filterRequest) {
+      matchingLessonIds.value = []
+      filterError.value = 'Unable to filter lessons. Please try again.'
+    }
+
+    console.error(error)
+  } finally {
+    if (request === filterRequest) {
+      filterLoading.value = false
+    }
+  }
+}
+
+async function loadTeachers() {
+  teachersLoading.value = true
+  teacherError.value = ''
+
+  try {
+    const response = await fetch(`${API_URL}/teachers`)
+    teachers.value = await readResponse(response)
+  } catch (error) {
+    teacherError.value = 'Unable to load teachers.'
+    console.error(error)
+  } finally {
+    teachersLoading.value = false
+  }
+}
+
+watch([filterQuery, loading], () => {
+  applyFilters()
+})
+
+onMounted(() => {
+  loadLessons()
+  loadTeachers()
+})
 
 async function saveOrder(order) {
   const response = await fetch(`${API_URL}/orders`, {
@@ -87,7 +177,15 @@ async function updateLessonSpace(id, space) {
 }
 
 const sortedLessons = computed(() => {
-  return [...lessons.value].sort((a, b) => {
+  if (loading.value || loadError.value ||
+      filterLoading.value || filterError.value) {
+    return []
+  }
+
+  return lessons.value.filter(lesson =>
+    matchingLessonIds.value === null ||
+    matchingLessonIds.value.includes(lesson.id)
+  ).sort((a, b) => {
     const first = a[sortBy.value]
     const second = b[sortBy.value]
 
@@ -311,7 +409,7 @@ async function checkout() {
 <template>
   <div class="app">
 
-    <!-- Navigation -->
+    
     <header class="header">
       <div class="container navbar">
 
@@ -366,7 +464,7 @@ async function checkout() {
 </div>
 
 
-      <!-- Hero Section -->
+      
       <section v-if="!showCart" class="hero">
         <p class="eyebrow">LEARN. EXPLORE. GROW.</p>
 
@@ -383,7 +481,7 @@ async function checkout() {
         </a>
       </section>
 
-      <!-- Lessons Section -->
+      
       <section v-if="!showCart" id="lessons" class="lessons-section">
 
         <div class="section-heading">
@@ -395,7 +493,45 @@ async function checkout() {
         </div>
 
 
-<div class="filter-bar">
+<div class="filters">
+<div class="filter-group">
+  <label for="lesson-search">
+    <i class="fa-solid fa-magnifying-glass"></i>
+    Search
+  </label>
+
+  <input
+    id="lesson-search"
+    type="search"
+    v-model="searchText"
+    placeholder="Search lessons..."
+  />
+</div>
+
+<div class="filter-group">
+  <label for="teacher-select">
+    <i class="fa-solid fa-chalkboard-user"></i>
+    Teacher
+  </label>
+
+  <select
+    id="teacher-select"
+    v-model="selectedTeacher"
+    :disabled="teachersLoading || !!teacherError"
+  >
+    <option value="">
+      {{ teachersLoading ? 'Loading teachers...' : 'All Teachers' }}
+    </option>
+
+    <option
+      v-for="teacher in teachers"
+      :key="teacher.id"
+      :value="teacher.id"
+    >
+      {{ teacher.firstName }} {{ teacher.lastName }}
+    </option>
+  </select>
+</div>
 
   <div class="filter-group">
     <label for="sort-by">
@@ -429,9 +565,34 @@ async function checkout() {
       ? 'Loading lessons...'
       : loadError
         ? loadError
-        : `${lessons.length} lessons available`
+        : filterLoading
+          ? 'Searching lessons...'
+          : filterError
+            ? filterError
+            : `${sortedLessons.length} lessons available`
   }}
 </div>
+
+<button
+  v-if="filterError"
+  type="button"
+  class="hero-button"
+  v-on:click="applyFilters"
+>
+  Retry Search
+</button>
+
+<p v-if="teacherError" class="results-info">
+  {{ teacherError }}
+
+  <button
+    type="button"
+    class="cart-button"
+    v-on:click="loadTeachers"
+  >
+    Retry
+  </button>
+</p>
 
 <button
   v-if="loadError && !loading && cartCount === 0"
@@ -495,7 +656,7 @@ async function checkout() {
       </section>
 
       
-<!-- Shopping Cart Page -->
+
 <section v-if="showCart" class="cart-page">
 
   <p class="eyebrow">YOUR SELECTED ACTIVITIES</p>
@@ -664,7 +825,7 @@ async function checkout() {
 
     </main>
 
-    <!-- Footer -->
+    
     <footer class="footer">
       <div class="container footer-content">
         <a href="#" class="logo" v-on:click.prevent="!checkoutLocked && (showCart = false)">AfterSchool.</a>
