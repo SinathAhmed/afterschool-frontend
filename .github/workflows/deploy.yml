@@ -38,7 +38,7 @@ jobs:
       - name: Build frontend
         run: npm run build
         env:
-          VITE_API_URL: https://two166-after-school.onrender.com
+          VITE_API_URL: https://m01042412-afterschool-api.onrender.com
 
       - name: Setup Pages
         uses: actions/configure-pages@v6
